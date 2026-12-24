@@ -36,6 +36,8 @@ namespace Stiletto
 
         private bool _reset = true;
 
+        private readonly RotatedBone[] _rotatedBones;
+
         public HeelInfoAnimation(ChaControl chaControl)
         {
             _generalSetting = StilettoContext._generalSettingsProvider.Value;
@@ -62,6 +64,13 @@ namespace Stiletto
 
             _fullBodyBiped = _animationBody.GetComponent<FullBodyBipedIK>();
             _reset = true;
+
+            _rotatedBones = new[]
+            {
+                _lowWaist,
+                _leftThigh, _leftHighLeg, _leftLowLeg, _leftFoot, _leftToe,
+                _rightThigh, _rightHighLeg, _rightLowLeg, _rightFoot, _rightToe
+            }.Select(x => new RotatedBone(x)).ToArray();
         }
 
         public IKSolverFullBodyBiped FullBodyBipedSolver => _fullBodyBiped?.solver;
@@ -87,6 +96,9 @@ namespace Stiletto
         public void Update(AnimationFlags flags, Vector3 height, Quaternion ankleAngle, Quaternion toeAngle, Quaternion legAngle, CustomPose customPose)
         {
             _generalSetting = StilettoContext._generalSettingsProvider.Value;
+
+            foreach (var bone in _rotatedBones)
+                bone.UndoLastRotation();
 
             // Reset position weight
             if (FullBodyBipedSolver != null)
@@ -177,6 +189,9 @@ namespace Stiletto
 
             _leftLowLeg.localRotation *= legAngle;
             _rightLowLeg.localRotation *= legAngle;
+
+            foreach (var bone in _rotatedBones)
+                bone.SaveRotation();
         }
 
         private float GetBodyLengthDelta(float length)
@@ -187,6 +202,37 @@ namespace Stiletto
         private float GetHeelHeightDelta(float height)
         {
             return (float)Math.Pow(height, _generalSetting.CustomPose_HeelHeightPower) * _generalSetting.CustomPose_HeelHeightMultiplier;
+        }
+
+        /// <summary>
+        /// The rotations are added on top of the current animation. If nothing animates the bone (e.g. the animator is disabled)
+        /// it still has the rotation from the last frame, which has to be removed first or the bone will keep on spinning.
+        /// </summary>
+        private class RotatedBone
+        {
+            private readonly Transform _transform;
+            private Quaternion _original;
+            private Quaternion _rotated;
+
+            public RotatedBone(Transform transform)
+            {
+                _transform = transform;
+                _original = _rotated = transform.localRotation;
+            }
+
+            public void UndoLastRotation()
+            {
+                // Equals because it has to be an exact match, == also accepts similar rotations
+                if (_transform.localRotation.Equals(_rotated))
+                    _transform.localRotation = _original;
+                else
+                    _original = _transform.localRotation;
+            }
+
+            public void SaveRotation()
+            {
+                _rotated = _transform.localRotation;
+            }
         }
     }
 }
